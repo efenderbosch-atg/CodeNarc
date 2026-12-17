@@ -39,8 +39,7 @@ class CustomCompilerPhaseSourceDecorator extends AbstractSourceCode {
     /**
      * @param delegate - the SourceCode to decorate
      * @param compilerPhase - the compiler phase up to which to compile the source
-     * @param classNodeResolver - the ClassNodeResolver to compile the source with, which may be shared with other
-     *      sources; or null to use a new one
+     * @param classNodeResolver - the ClassNodeResolver to compile the source with; or null to use a new one
      */
     CustomCompilerPhaseSourceDecorator(SourceCode delegate, int compilerPhase, ClassNodeResolver classNodeResolver) {
         assert delegate

@@ -19,7 +19,7 @@ import org.codehaus.groovy.control.Phases
 import org.codenarc.rule.MockRule
 import org.codenarc.rule.Rule
 import org.codenarc.ruleset.ListRuleSet
-import org.codenarc.source.SharedClassNodeResolver
+import org.codenarc.source.NotFoundCachingClassNodeResolver
 import org.codenarc.source.SourceCode
 import org.codenarc.test.AbstractTestCase
 import org.junit.jupiter.api.Test
@@ -42,7 +42,7 @@ class AbstractSourceAnalyzerTest extends AbstractTestCase {
     }
 
     @Test
-    void testSourcesOfALaterCompilerPhaseShareTheAnalyzersClassNodeResolver() {
+    void testSourcesOfALaterCompilerPhaseShareTheAnalyzersClassesNotFound() {
         List resolvers = []
         def rule = new MockRule(
             compilerPhase: Phases.SEMANTIC_ANALYSIS,
@@ -57,9 +57,10 @@ class AbstractSourceAnalyzerTest extends AbstractTestCase {
         new StringSourceAnalyzer('class Other {}').analyze(ruleSet)
 
         assert resolvers.size() == 3
-        assert resolvers[0] instanceof SharedClassNodeResolver
-        assert resolvers[1].is(resolvers[0])      // the same analyzer
-        assert !resolvers[2].is(resolvers[0])     // another analyzer
+        assert resolvers.every { it instanceof NotFoundCachingClassNodeResolver }
+        assert resolvers.unique(false) { System.identityHashCode(it) }.size() == 3     // one for each compilation
+        assert resolvers[1].classesNotFound.is(resolvers[0].classesNotFound)        // the same analyzer
+        assert !resolvers[2].classesNotFound.is(resolvers[0].classesNotFound)       // another analyzer
     }
 
     private Rule astCompilerPhaseAssertingRule(int compilerPhase) {

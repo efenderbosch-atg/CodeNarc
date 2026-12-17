@@ -49,8 +49,7 @@ abstract class AbstractSourceCode implements SourceCode {
     SuppressionAnalyzer suppressionAnalyzer
 
     /**
-     * The ClassNodeResolver to compile this source with, which may be shared with other sources;
-     * or null to use a new one, as CompilationUnit does
+     * The ClassNodeResolver to compile this source with; or null to use a new one, as CompilationUnit does
      */
     protected ClassNodeResolver classNodeResolver
 

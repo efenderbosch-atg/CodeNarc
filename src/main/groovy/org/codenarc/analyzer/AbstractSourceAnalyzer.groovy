@@ -18,9 +18,8 @@ package org.codenarc.analyzer
 import org.codenarc.rule.Rule
 import org.codenarc.rule.Violation
 import org.codenarc.ruleset.RuleSet
-import org.codehaus.groovy.control.ClassNodeResolver
 import org.codenarc.source.CustomCompilerPhaseSourceDecorator
-import org.codenarc.source.SharedClassNodeResolver
+import org.codenarc.source.NotFoundCachingClassNodeResolver
 import org.codenarc.source.SourceCode
 
 import java.util.concurrent.ConcurrentHashMap
@@ -33,10 +32,10 @@ abstract class AbstractSourceAnalyzer implements SourceAnalyzer {
 
     protected Map<Rule, Long> ruleProcessingTimes = new ConcurrentHashMap<>()
 
-    // Rules that need a later compiler phase than the default compile each source file again, which resolves the
-    // classes that it refers to on the classpath. Share one resolver across those compilations, so that each class
-    // is looked up once for this analyzer, rather than once per source file.
-    private final ClassNodeResolver classNodeResolver = new SharedClassNodeResolver()
+    // Rules that need a later compiler phase than the default compile each source file again, which looks up the
+    // classes that it refers to on the classpath. Share the names that were not found across those compilations,
+    // so that each failed lookup happens once for this analyzer, rather than once per source file.
+    private final Set<String> classesNotFound = ConcurrentHashMap.newKeySet()
 
     protected List<Violation> collectViolations(SourceCode sourceCode, RuleSet ruleSet) {
         def allViolations = []
@@ -45,9 +44,10 @@ abstract class AbstractSourceAnalyzer implements SourceAnalyzer {
         def validRules = ruleSet.rules.findAll { !suppressionService.isRuleSuppressed(it) }
         // Not referenced from within the closure: on Groovy 4, a closure cannot access a private field of its
         // declaring class when it is called on an instance of a subclass
-        def sharedClassNodeResolver = classNodeResolver
+        def sharedClassesNotFound = classesNotFound
         def sourceAfterPhase = [(SourceCode.DEFAULT_COMPILER_PHASE): sourceCode].withDefault { phase ->
-            new CustomCompilerPhaseSourceDecorator(sourceCode, phase, sharedClassNodeResolver)
+            new CustomCompilerPhaseSourceDecorator(sourceCode, phase,
+                new NotFoundCachingClassNodeResolver(sharedClassesNotFound))
         }
 
         for (Rule rule: validRules) {

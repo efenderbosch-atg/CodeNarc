@@ -16,10 +16,14 @@
 package org.codenarc.source
 
 import org.codehaus.groovy.ast.ModuleNode
+import org.codehaus.groovy.control.ClassNodeResolver
+import org.codehaus.groovy.control.CompilationUnit
 import org.codehaus.groovy.control.Phases
 import org.codenarc.test.AbstractTestCase
 import org.codenarc.test.TestUtil
 import org.junit.jupiter.api.Test
+
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Tests for CustomCompilerPhaseSourceDecorator
@@ -69,34 +73,55 @@ class CustomCompilerPhaseSourceDecoratorTest extends AbstractTestCase {
     }
 
     @Test
-    void SharedClassNodeResolver_ResolvesClassesOnceForAllSources() {
-        def resolver = new SharedClassNodeResolver()
+    void NotFoundCachingClassNodeResolver_LooksUpAClassNotOnTheClasspathOnceForAllSources() {
+        Set<String> classesNotFound = ConcurrentHashMap.newKeySet()
+        def resolver1 = new LookupRecordingResolver(classesNotFound)
         def source1 = new CustomCompilerPhaseSourceDecorator(
-            new SourceString('class SomeThrowable extends Throwable {}'), Phases.SEMANTIC_ANALYSIS, resolver)
+            new SourceString('class One extends SomeOtherClass {}'), Phases.SEMANTIC_ANALYSIS, resolver1)
+        assert source1.ast == null
+        def notFoundByFirst = resolver1.lookups.findAll { it.endsWith('SomeOtherClass') }
+        assert notFoundByFirst
+        assert classesNotFound.containsAll(notFoundByFirst)
+
+        def resolver2 = new LookupRecordingResolver(classesNotFound)
         def source2 = new CustomCompilerPhaseSourceDecorator(
-            new SourceString('class OtherThrowable extends Throwable {}'), Phases.SEMANTIC_ANALYSIS, resolver)
-
-        assert interfacesOfSuperclassIn(source1.ast) == [Serializable.name]
-        def throwableNode = resolver.getFromClassCache(Throwable.name)
-        assert throwableNode
-
-        // The second source gets the same ClassNode from the cache
-        assert interfacesOfSuperclassIn(source2.ast) == [Serializable.name]
-        assert source2.ast.classes.first().superClass.redirect().is(throwableNode)
+            new SourceString('class Two extends SomeOtherClass {}'), Phases.SEMANTIC_ANALYSIS, resolver2)
+        assert source2.ast == null
+        assert resolver2.lookups.disjoint(notFoundByFirst)
     }
 
     @Test
-    void SharedClassNodeResolver_ClassNotOnClasspath() {
-        def resolver = new SharedClassNodeResolver()
-        ['One', 'Two'].each { name ->
-            def source = new CustomCompilerPhaseSourceDecorator(
-                new SourceString("class $name extends SomeOtherClass {}"), Phases.SEMANTIC_ANALYSIS, resolver)
-            assert source.ast == null
-        }
+    void NotFoundCachingClassNodeResolver_DoesNotShareTheClassesFound() {
+        Set<String> classesNotFound = ConcurrentHashMap.newKeySet()
+        def resolver1 = new NotFoundCachingClassNodeResolver(classesNotFound)
+        def source1 = new CustomCompilerPhaseSourceDecorator(
+            new SourceString('class SomeThrowable extends Throwable {}'), Phases.SEMANTIC_ANALYSIS, resolver1)
+        assert interfacesOfSuperclassIn(source1.ast) == [Serializable.name]
+        assert resolver1.getFromClassCache(Throwable.name)
+        assert !classesNotFound.contains(Throwable.name)
+
+        def resolver2 = new LookupRecordingResolver(classesNotFound)
+        def source2 = new CustomCompilerPhaseSourceDecorator(
+            new SourceString('class OtherThrowable extends Throwable {}'), Phases.SEMANTIC_ANALYSIS, resolver2)
+        assert interfacesOfSuperclassIn(source2.ast) == [Serializable.name]
+        assert resolver2.lookups.contains(Throwable.name)
     }
 
     private List<String> interfacesOfSuperclassIn(ModuleNode ast) {
         assert ast.classes.size() == 1
         ast.classes.first().superClass.allInterfaces*.name
+    }
+    private static class LookupRecordingResolver extends NotFoundCachingClassNodeResolver {
+        final List<String> lookups = Collections.synchronizedList([])
+
+        LookupRecordingResolver(Set<String> classesNotFound) {
+            super(classesNotFound)
+        }
+
+        @Override
+        ClassNodeResolver.LookupResult findClassNode(String name, CompilationUnit compilationUnit) {
+            lookups << name
+            super.findClassNode(name, compilationUnit)
+        }
     }
 }
