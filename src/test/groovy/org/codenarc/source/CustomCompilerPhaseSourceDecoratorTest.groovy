@@ -61,6 +61,40 @@ class CustomCompilerPhaseSourceDecoratorTest extends AbstractTestCase {
         assert decoratedSource.ast == null
     }
 
+    @Test
+    void ClassNodeResolver_DefaultsToNull() {
+        def decoratedSource = new CustomCompilerPhaseSourceDecorator(new SourceString('class MyClass {}'), Phases.SEMANTIC_ANALYSIS)
+        assert decoratedSource.classNodeResolver == null
+        assert decoratedSource.ast
+    }
+
+    @Test
+    void SharedClassNodeResolver_ResolvesClassesOnceForAllSources() {
+        def resolver = new SharedClassNodeResolver()
+        def source1 = new CustomCompilerPhaseSourceDecorator(
+            new SourceString('class SomeThrowable extends Throwable {}'), Phases.SEMANTIC_ANALYSIS, resolver)
+        def source2 = new CustomCompilerPhaseSourceDecorator(
+            new SourceString('class OtherThrowable extends Throwable {}'), Phases.SEMANTIC_ANALYSIS, resolver)
+
+        assert interfacesOfSuperclassIn(source1.ast) == [Serializable.name]
+        def throwableNode = resolver.getFromClassCache(Throwable.name)
+        assert throwableNode
+
+        // The second source gets the same ClassNode from the cache
+        assert interfacesOfSuperclassIn(source2.ast) == [Serializable.name]
+        assert source2.ast.classes.first().superClass.redirect().is(throwableNode)
+    }
+
+    @Test
+    void SharedClassNodeResolver_ClassNotOnClasspath() {
+        def resolver = new SharedClassNodeResolver()
+        ['One', 'Two'].each { name ->
+            def source = new CustomCompilerPhaseSourceDecorator(
+                new SourceString("class $name extends SomeOtherClass {}"), Phases.SEMANTIC_ANALYSIS, resolver)
+            assert source.ast == null
+        }
+    }
+
     private List<String> interfacesOfSuperclassIn(ModuleNode ast) {
         assert ast.classes.size() == 1
         ast.classes.first().superClass.allInterfaces*.name

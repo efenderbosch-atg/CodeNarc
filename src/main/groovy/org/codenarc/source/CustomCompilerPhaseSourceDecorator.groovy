@@ -15,6 +15,7 @@
  */
 package org.codenarc.source
 
+import org.codehaus.groovy.control.ClassNodeResolver
 import org.codehaus.groovy.control.Phases
 import org.codenarc.analyzer.SuppressionAnalyzer
 
@@ -32,10 +33,21 @@ class CustomCompilerPhaseSourceDecorator extends AbstractSourceCode {
     private final int compilerPhase
 
     CustomCompilerPhaseSourceDecorator(SourceCode delegate, int compilerPhase) {
+        this(delegate, compilerPhase, null)
+    }
+
+    /**
+     * @param delegate - the SourceCode to decorate
+     * @param compilerPhase - the compiler phase up to which to compile the source
+     * @param classNodeResolver - the ClassNodeResolver to compile the source with, which may be shared with other
+     *      sources; or null to use a new one
+     */
+    CustomCompilerPhaseSourceDecorator(SourceCode delegate, int compilerPhase, ClassNodeResolver classNodeResolver) {
         assert delegate
         this.delegate = delegate
         assert compilerPhase < Phases.OUTPUT
         this.compilerPhase = compilerPhase
+        this.classNodeResolver = classNodeResolver
     }
 
     @Override

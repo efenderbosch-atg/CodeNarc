@@ -19,6 +19,7 @@ import org.codehaus.groovy.control.Phases
 import org.codenarc.rule.MockRule
 import org.codenarc.rule.Rule
 import org.codenarc.ruleset.ListRuleSet
+import org.codenarc.source.SharedClassNodeResolver
 import org.codenarc.source.SourceCode
 import org.codenarc.test.AbstractTestCase
 import org.junit.jupiter.api.Test
@@ -38,6 +39,27 @@ class AbstractSourceAnalyzerTest extends AbstractTestCase {
             astCompilerPhaseAssertingRule(Phases.CANONICALIZATION)
         ]))
         assert results.violations.isEmpty()
+    }
+
+    @Test
+    void testSourcesOfALaterCompilerPhaseShareTheAnalyzersClassNodeResolver() {
+        List resolvers = []
+        def rule = new MockRule(
+            compilerPhase: Phases.SEMANTIC_ANALYSIS,
+            applyTo: { SourceCode source ->
+                resolvers << source.classNodeResolver
+                []
+            }
+        )
+        def ruleSet = new ListRuleSet([rule])
+        analyzer.analyze(ruleSet)
+        analyzer.analyze(ruleSet)
+        new StringSourceAnalyzer('class Other {}').analyze(ruleSet)
+
+        assert resolvers.size() == 3
+        assert resolvers[0] instanceof SharedClassNodeResolver
+        assert resolvers[1].is(resolvers[0])      // the same analyzer
+        assert !resolvers[2].is(resolvers[0])     // another analyzer
     }
 
     private Rule astCompilerPhaseAssertingRule(int compilerPhase) {

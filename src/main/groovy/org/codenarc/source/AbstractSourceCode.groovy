@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory
 import org.codehaus.groovy.ast.ClassNode
 import org.codehaus.groovy.ast.ModuleNode
 import org.codehaus.groovy.ast.expr.MethodCallExpression
+import org.codehaus.groovy.control.ClassNodeResolver
 import org.codehaus.groovy.control.CompilationFailedException
 import org.codehaus.groovy.control.CompilationUnit
 import org.codehaus.groovy.control.CompilerConfiguration
@@ -46,6 +47,12 @@ abstract class AbstractSourceCode implements SourceCode {
     private final Object initLock = new Object()
     private Map<ClassNode, List<MethodCallExpression>> methodCallExpressions
     SuppressionAnalyzer suppressionAnalyzer
+
+    /**
+     * The ClassNodeResolver to compile this source with, which may be shared with other sources;
+     * or null to use a new one, as CompilationUnit does
+     */
+    protected ClassNodeResolver classNodeResolver
 
     /**
      * Setter exists to avoid circular dependency.
@@ -95,6 +102,9 @@ abstract class AbstractSourceCode implements SourceCode {
                 SourceUnit unit = new SourceUnit('None', getText(), config, null, new ErrorCollector(config))
                 GroovyClassLoader transformLoader = new GroovyClassLoader(getClass().classLoader)
                 CompilationUnit compUnit = new CompilationUnit(config, null, null, transformLoader)
+                if (classNodeResolver != null) {
+                    compUnit.classNodeResolver = classNodeResolver
+                }
                 compUnit.addSource(unit)
                 try {
                     compUnit.compile(getAstCompilerPhase())
